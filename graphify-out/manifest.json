@@ -1,0 +1,194 @@
+{
+  ".prettierrc.json": {
+    "mtime": 1796214119.4158914,
+    "seen": 1796214453.8971868,
+    "ast_hash": "81e1a85eb3522eed48d5095183125238",
+    "semantic_hash": ""
+  },
+  ".vscode/extensions.json": {
+    "mtime": 1796214119.4308677,
+    "seen": 1796214453.8971868,
+    "ast_hash": "f63d31c17f418831ea35b33acbbda652",
+    "semantic_hash": ""
+  },
+  "jsconfig.json": {
+    "mtime": 1796214119.462979,
+    "seen": 1796214453.8971868,
+    "ast_hash": "7e6d8df69731a24bb613611c46ff4669",
+    "semantic_hash": ""
+  },
+  "package.json": {
+    "mtime": 1796214119.4988039,
+    "seen": 1796214453.8971868,
+    "ast_hash": "3c059e419f478d96655c27a04a987df3",
+    "semantic_hash": ""
+  },
+  "src/App.vue": {
+    "mtime": 1796219385.8377602,
+    "seen": 1796219450.1484005,
+    "ast_hash": "0749f0c7e99d0c349f2b417b9bffc179",
+    "semantic_hash": ""
+  },
+  "src/assets/base.css": {
+    "mtime": 1796214121.363826,
+    "seen": 1796214453.8971868,
+    "ast_hash": "ba0153342dfaec946dde1a459ead6fda",
+    "semantic_hash": ""
+  },
+  "src/assets/main.css": {
+    "mtime": 1796219378.5892067,
+    "seen": 1796219450.1484005,
+    "ast_hash": "d4d6d20bad0afe107a4d08d0d2947856",
+    "semantic_hash": ""
+  },
+  "src/cameraController.js": {
+    "mtime": 1796219196.7685945,
+    "seen": 1796219450.1484005,
+    "ast_hash": "cdd9aff9f336921aec47e8a42d05326d",
+    "semantic_hash": ""
+  },
+  "src/effects.js": {
+    "mtime": 1796220445.7047365,
+    "seen": 1796220507.9983754,
+    "ast_hash": "332cee761772574170f49880cb913feb",
+    "semantic_hash": ""
+  },
+  "src/gameinit.js": {
+    "mtime": 1796220444.1148746,
+    "seen": 1796220507.9983754,
+    "ast_hash": "093cb81d393b79f6016271570e647865",
+    "semantic_hash": ""
+  },
+  "src/guiManager.js": {
+    "mtime": 1796217574.968564,
+    "seen": 1796217834.6574712,
+    "ast_hash": "cf7cf0aa278bcd89f3c59781d9276e87",
+    "semantic_hash": ""
+  },
+  "src/main.js": {
+    "mtime": 1796214121.4406576,
+    "seen": 1796214453.8971868,
+    "ast_hash": "21c3e98fc9eb5a1625b883691a775b73",
+    "semantic_hash": ""
+  },
+  "src/playerController.js": {
+    "mtime": 1796220440.236735,
+    "seen": 1796220507.9983754,
+    "ast_hash": "f3485c40f981d4952fbc580c6517e2f0",
+    "semantic_hash": ""
+  },
+  "src/postProcessing.js": {
+    "mtime": 1796218813.1147785,
+    "seen": 1796219450.1484005,
+    "ast_hash": "57ce4d695f8f6e8ec48c9c7752d350f2",
+    "semantic_hash": ""
+  },
+  "src/roadManager.js": {
+    "mtime": 1796219741.6221054,
+    "seen": 1796219832.6112502,
+    "ast_hash": "1c113e9d9f8852e801903f10b3a7d003",
+    "semantic_hash": ""
+  },
+  "src/trafficManager.js": {
+    "mtime": 1796220441.901182,
+    "seen": 1796220507.9983754,
+    "ast_hash": "d0fdebc56112d2923a77b93f2334e138",
+    "semantic_hash": ""
+  },
+  "vite.config.js": {
+    "mtime": 1796219740.2475035,
+    "seen": 1796219832.6112502,
+    "ast_hash": "93fa46a2bb012bade1efb2d1f6740dac",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1796214119.4406374,
+    "seen": 1796214453.8971868,
+    "ast_hash": "f41f6c53688dd6718f4c696c353adea0",
+    "semantic_hash": ""
+  },
+  "index.html": {
+    "mtime": 1796219377.2832174,
+    "seen": 1796219450.1484005,
+    "ast_hash": "8056e8a88032d4a83102d249acead847",
+    "semantic_hash": ""
+  },
+  "public/models/cars/Textures/colormap.png": {
+    "mtime": 1796214119.5434897,
+    "seen": 1796214453.8971868,
+    "ast_hash": "ba9871dd8c8164c001ce2a63aad33146",
+    "semantic_hash": ""
+  },
+  "public/models/roads/Textures/colormap.png": {
+    "mtime": 1796214120.2618513,
+    "seen": 1796214453.8971868,
+    "ast_hash": "1ef683181cf86271157511832567e6d4",
+    "semantic_hash": ""
+  },
+  "src/assets/logo.svg": {
+    "mtime": 1796214121.3716917,
+    "seen": 1796214453.8971868,
+    "ast_hash": "346e12ee28bb0e5f5600d47beb4c7a47",
+    "semantic_hash": ""
+  },
+  "src/audioManager.js": {
+    "mtime": 1796217428.0646563,
+    "seen": 1796217834.6574712,
+    "ast_hash": "fe6c1f5f55bd22fe8ed442c987247534",
+    "semantic_hash": ""
+  },
+  "src/components/GameHud.vue": {
+    "mtime": 1796219381.4649227,
+    "seen": 1796219450.1484005,
+    "ast_hash": "bfd5f83b4ac3f9ada6eff9ed86e6b674",
+    "semantic_hash": ""
+  },
+  "src/components/GameOverDialog.vue": {
+    "mtime": 1796219384.3443444,
+    "seen": 1796219450.1484005,
+    "ast_hash": "f09ed4c4ae0174e1aabddb541283c185",
+    "semantic_hash": ""
+  },
+  "src/components/MainMenu.vue": {
+    "mtime": 1796219379.8998003,
+    "seen": 1796219450.1484005,
+    "ast_hash": "1358a86747d41044b3a0a24d7a580eb4",
+    "semantic_hash": ""
+  },
+  "src/components/PauseDialog.vue": {
+    "mtime": 1796219382.8004863,
+    "seen": 1796219450.1484005,
+    "ast_hash": "96ac060160ff49807ddf70cd2c83ca45",
+    "semantic_hash": ""
+  },
+  "src/gameConfig.js": {
+    "mtime": 1796218811.7758398,
+    "seen": 1796219450.1484005,
+    "ast_hash": "72705edaa7ab643e6077d735dce238cb",
+    "semantic_hash": ""
+  },
+  "src/pickupManager.js": {
+    "mtime": 1796219376.1424496,
+    "seen": 1796219450.1484005,
+    "ast_hash": "8dd83801c53ec21b104ea9be9632c2ea",
+    "semantic_hash": ""
+  },
+  "src/storageManager.js": {
+    "mtime": 1796217426.9687705,
+    "seen": 1796217834.6574712,
+    "ast_hash": "536c05f188dffb199abb35e6073731d6",
+    "semantic_hash": ""
+  },
+  "src/skyEnvironment.js": {
+    "mtime": 1796218814.7305076,
+    "seen": 1796219450.1484005,
+    "ast_hash": "198aa66967b18568863daf6779c7ad55",
+    "semantic_hash": ""
+  },
+  "package-lock.json": {
+    "mtime": 1796217613.2331567,
+    "seen": 1796217834.6574712,
+    "ast_hash": "fb61476f68d24453428ccdee7c3c8120",
+    "semantic_hash": ""
+  }
+}

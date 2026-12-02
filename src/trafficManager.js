@@ -7,8 +7,8 @@ export default class TrafficManager {
     this.roadManager = roadManager;
     this.trafficCars = [];
     this.carModels = {};
-    
-    // Lista de modelos de coches disponibles
+    this.carBounds = {};
+
     this.carTypes = [
       'delivery.glb',
       'firetruck.glb',
@@ -27,387 +27,323 @@ export default class TrafficManager {
       'tractor.glb',
       'truck-flat.glb',
       'truck.glb',
-      'van.glb'
+      'van.glb',
     ];
-    
-    // Configuración de carriles (cambiada según requisitos)
-    this.incomingLanes = [0, 1]; // Carriles 1 y 2 (índices 0 y 1) para tráfico en sentido contrario
-    this.outgoingLanes = [2, 3]; // Carriles 3 y 4 (índices 2 y 3) para tráfico en sentido avance
-    
-    // Configuraciones de tráfico separadas por tipo
-    // Incoming (tráfico en sentido contrario)
+
+    this.incomingLanes = [0, 1];
+    this.outgoingLanes = [2, 3];
+
     this.incomingConfig = {
-      spawnDistance: 400,
-      despawnDistance: 500,
-      speed: 1.2, // Valor base para ambas direcciones
-      speedVariation: 0, // Sin variación
-      density: 0.6,
-      minSpawnInterval: 0.3,
-      maxSpawnInterval: 2.0,
+      spawnDistance: 440,
+      despawnDistance: 130,
+      minSpeed: 24,
+      maxSpeed: 35,
+      density: 0.58,
+      minSpawnInterval: 0.4,
+      maxSpawnInterval: 1.65,
     };
-    
-    // Outgoing (tráfico en el mismo sentido que el jugador)
+
     this.outgoingConfig = {
-      spawnDistance: 400,
-      despawnDistance: 500,
-      speed: 1.2, // Mismo valor que incoming
-      speedVariation: 0, // Sin variación
-      density: 0.6,
-      minSpawnInterval: 0.5,
-      maxSpawnInterval: 2.5,
+      spawnDistance: 440,
+      despawnDistance: 130,
+      minSpeed: 16,
+      maxSpeed: 24,
+      density: 0.62,
+      minSpawnInterval: 0.48,
+      maxSpawnInterval: 1.8,
     };
-    
-    // Control de tiempo para generar coches
+
     this.lastIncomingSpawnTime = 0;
     this.lastOutgoingSpawnTime = 0;
-    this.nextIncomingSpawnInterval = 0; // Intervalo inicial a 0 para generar coches inmediatamente
-    this.nextOutgoingSpawnInterval = 0; // Intervalo inicial a 0 para generar coches inmediatamente
-    
-    // Ya no necesitamos controlar el primer coche de manera especial
-    // Eliminamos estas banderas
-    // this.firstIncomingCarSpawned = false;
-    // this.firstOutgoingCarSpawned = false;
-    
-    // Inicializar carga de modelos
-    this.init();
+    this.nextIncomingSpawnInterval = 0.15;
+    this.nextOutgoingSpawnInterval = 0.1;
+
+    this.lightQuadGeo = new THREE.BoxGeometry(0.24, 0.11, 0.06);
+    this.headlightMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.4, 1.32, 1.05),
+      toneMapped: false,
+    });
+    this.taillightMat = new THREE.MeshBasicMaterial({
+      color: new THREE.Color(1.35, 0.14, 0.2),
+      toneMapped: false,
+    });
+
+    this.contactShadowGeo = new THREE.PlaneGeometry(1, 1);
+    this.contactShadowGeo.rotateX(-Math.PI / 2);
+    this.contactShadowMat = this.createContactShadowMaterial();
+
+    this.initPromise = this.init();
+  }
+
+  createContactShadowMaterial() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(64, 64, 14, 64, 64, 62);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
+    grad.addColorStop(0.65, 'rgba(0, 0, 0, 0.3)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    return new THREE.MeshBasicMaterial({
+      map: tex,
+      transparent: true,
+      depthWrite: false,
+    });
   }
 
   async init() {
-    // Cargar los modelos de coches para tráfico
     await this.preloadCarModels();
+  }
+
+  loadGltf(loader, url) {
+    return new Promise((resolve, reject) => {
+      loader.load(url, resolve, undefined, reject);
+    });
   }
 
   async preloadCarModels() {
     const loader = new GLTFLoader();
-    
-    // Cargar todos los modelos de coches y guardarlos en el objeto carModels
-    const loadPromises = this.carTypes.map(carType => {
-      return new Promise((resolve) => {
-        loader.load(`/models/cars/${carType}`, (gltf) => {
-          // Configurar el modelo base
-          const model = gltf.scene;
-          
-          // Aplicar sombras
-          model.traverse((child) => {
-            if (child.isMesh) {
-              child.castShadow = true;
-              child.receiveShadow = true;
+    await Promise.all(
+      this.carTypes.map(async (carType) => {
+        const gltf = await this.loadGltf(loader, `/models/cars/${carType}`);
+        const model = gltf.scene;
+        model.traverse((child) => {
+          if (child.isMesh) {
+            child.castShadow = true;
+            child.receiveShadow = true;
+            if (child.material) {
+              if ('roughness' in child.material) {
+                child.material.roughness = Math.min(child.material.roughness, 0.42);
+              }
+              if ('metalness' in child.material) {
+                child.material.metalness = Math.max(child.material.metalness, 0.1);
+              }
             }
-          });
-          
-          // Guardar el modelo en nuestro objeto
-          this.carModels[carType] = model;
-          resolve();
+          }
         });
-      });
-    });
-    
-    // Esperar a que todos los modelos se carguen
-    await Promise.all(loadPromises);
-    
-    console.log("Modelos de tráfico cargados:", Object.keys(this.carModels).length);
+
+        const box = new THREE.Box3().setFromObject(model);
+        const size = new THREE.Vector3();
+        box.getSize(size);
+
+        this.carModels[carType] = model;
+        this.carBounds[carType] = {
+          halfWidth: size.x / 2,
+          halfLength: size.z / 2,
+          minY: box.min.y,
+          minZ: box.min.z,
+          maxZ: box.max.z,
+        };
+      }),
+    );
   }
 
-  update(deltaTime, playerZPosition) {
-    // Actualizar el tiempo para spawning de tráfico en sentido contrario (incoming)
+  update(deltaTime, playerZPosition, { difficulty = 0, excludeLane = null } = {}) {
+    const clampedDiff = Math.min(1, Math.max(0, difficulty));
+
     this.lastIncomingSpawnTime += deltaTime;
-    
-    // Comprobar si es momento de generar un nuevo coche en sentido contrario
     if (this.lastIncomingSpawnTime >= this.nextIncomingSpawnInterval) {
-      this.spawnTrafficCar(playerZPosition, 'incoming');
+      this.spawnTrafficCar(playerZPosition, 'incoming', clampedDiff, excludeLane);
       this.lastIncomingSpawnTime = 0;
-      this.nextIncomingSpawnInterval = this.getRandomIncomingSpawnInterval();
+      this.nextIncomingSpawnInterval = this.getRandomIncomingSpawnInterval(clampedDiff);
     }
-    
-    // Actualizar el tiempo para spawning de tráfico en sentido de avance (outgoing)
+
     this.lastOutgoingSpawnTime += deltaTime;
-    
-    // Comprobar si es momento de generar un nuevo coche en sentido de avance
     if (this.lastOutgoingSpawnTime >= this.nextOutgoingSpawnInterval) {
-      this.spawnTrafficCar(playerZPosition, 'outgoing');
+      this.spawnTrafficCar(playerZPosition, 'outgoing', clampedDiff, excludeLane);
       this.lastOutgoingSpawnTime = 0;
-      this.nextOutgoingSpawnInterval = this.getRandomOutgoingSpawnInterval();
+      this.nextOutgoingSpawnInterval = this.getRandomOutgoingSpawnInterval(clampedDiff);
     }
-    
-    // Actualizar posición de todos los coches de tráfico
-    this.updateTrafficCars(deltaTime, playerZPosition);
-    
-    // Eliminar coches que ya no son visibles
+
+    this.updateTrafficCars(deltaTime);
     this.cleanupTrafficCars(playerZPosition);
   }
 
-  spawnTrafficCar(playerZPosition, direction) {
-    // Si no hay modelos cargados, salir
-    if (Object.keys(this.carModels).length === 0) return;
-    
-    // Limitar el número máximo de coches en el juego para mantener rendimiento
-    const maxCarsPerDirection = 30; // Límite de coches por dirección (reducido de 60 a 30)
-    const currentCarsInDirection = this.trafficCars.filter(car => car.direction === direction).length;
-    
-    if (currentCarsInDirection >= maxCarsPerDirection) {
-      // En lugar de simplemente salir, podemos eliminar el coche más lejano
-      // para hacer espacio para uno nuevo
-      if (direction === 'incoming') {
-        // Encontrar el coche incoming más lejano delante del jugador
-        let farthestCarIndex = -1;
-        let farthestDistance = -Infinity;
-        
-        for (let i = 0; i < this.trafficCars.length; i++) {
-          const car = this.trafficCars[i];
-          if (car.direction === direction) {
-            // Para incoming, el más lejano es el que tiene Z más negativo
-            const distance = playerZPosition - car.model.position.z;
-            if (distance > farthestDistance) {
-              farthestDistance = distance;
-              farthestCarIndex = i;
-            }
-          }
-        }
-        
-        // Si encontramos un coche para eliminar
-        if (farthestCarIndex >= 0) {
-          const carToRemove = this.trafficCars[farthestCarIndex];
-          this.scene.remove(carToRemove.model);
-          this.trafficCars.splice(farthestCarIndex, 1);
-        }
-      } else {
-        // Encontrar el coche outgoing más lejano detrás del jugador
-        let farthestCarIndex = -1;
-        let farthestDistance = -Infinity;
-        
-        for (let i = 0; i < this.trafficCars.length; i++) {
-          const car = this.trafficCars[i];
-          if (car.direction === direction) {
-            // Para outgoing, el más lejano detrás es el que tiene Z más positivo
-            const distance = car.model.position.z - playerZPosition;
-            if (distance > farthestDistance) {
-              farthestDistance = distance;
-              farthestCarIndex = i;
-            }
-          }
-        }
-        
-        // Si encontramos un coche para eliminar
-        if (farthestCarIndex >= 0) {
-          const carToRemove = this.trafficCars[farthestCarIndex];
-          this.scene.remove(carToRemove.model);
-          this.trafficCars.splice(farthestCarIndex, 1);
-        }
-      }
-    }
-    
-    // Seleccionar carriles y configuración según dirección
-    const lanes = direction === 'incoming' ? this.incomingLanes : this.outgoingLanes;
-    const config = direction === 'incoming' ? this.incomingConfig : this.outgoingConfig;
-    
-    if (lanes.length === 0) return; // No hay carriles configurados para esta dirección
-    
-    // Verificar si el carril ya tiene un coche cerca del punto de spawn
-    // para evitar superposiciones
-    const safeDistance = 10; // Distancia mínima entre coches al generarse
-    let availableLanes = [...lanes];
-    
-    for (const car of this.trafficCars) {
-      if (car.direction === direction) {
-        const spawnPoint = direction === 'incoming' 
-          ? playerZPosition - config.spawnDistance // Spawn delante del jugador para incoming
-          : playerZPosition - config.spawnDistance; // Spawn delante del jugador para outgoing
-        
-        const carIsNearSpawn = Math.abs(car.model.position.z - spawnPoint) < safeDistance;
-        
-        if (carIsNearSpawn) {
-          // Eliminar el carril del coche cercano de los disponibles
-          availableLanes = availableLanes.filter(lane => lane !== car.lane);
-        }
-      }
-    }
-    
-    if (availableLanes.length === 0) return; // No hay carriles seguros disponibles
-    
-    // Seleccionar un carril aleatorio para el tráfico
-    const laneIndex = availableLanes[Math.floor(Math.random() * availableLanes.length)];
-    
-    // Seleccionar un modelo aleatorio
-    const modelType = this.carTypes[Math.floor(Math.random() * this.carTypes.length)];
-    const originalModel = this.carModels[modelType];
-    
-    if (!originalModel) return;
-    
-    // Clonar el modelo para este coche específico
-    const carModel = originalModel.clone();
-    
-    // Posicionar el coche en el carril seleccionado
-    const xPos = this.roadManager.getLanePosition(laneIndex);
-    carModel.position.x = xPos;
-    carModel.position.y = 0.2; // Altura sobre la carretera
-    
-    // Configurar según dirección
+  attachTrafficLights(carModel, direction, bounds) {
     if (direction === 'incoming') {
-      // Tráfico en sentido contrario (hacia el jugador)
-      carModel.rotation.y = 0; // 0 grados para ir en dirección contraria correctamente
-      
-      // Posicionar a la distancia configurada desde el jugador
-      carModel.position.z = playerZPosition - config.spawnDistance;
-      
-      // Velocidad fija para coches entrantes (sin variación)
-      const speed = config.speed;
-      
-      // Añadir el coche a nuestro array
-      this.trafficCars.push({
-        model: carModel,
-        lane: laneIndex,
-        speed: speed,
-        direction: 'incoming'
-      });
+      const leftHead = new THREE.Mesh(this.lightQuadGeo, this.headlightMat);
+      leftHead.position.set(-bounds.halfWidth * 0.62, 0.35, bounds.maxZ + 0.02);
+      const rightHead = new THREE.Mesh(this.lightQuadGeo, this.headlightMat);
+      rightHead.position.set(bounds.halfWidth * 0.62, 0.35, bounds.maxZ + 0.02);
+      carModel.add(leftHead, rightHead);
     } else {
-      // Tráfico en sentido de avance (igual que el jugador)
-      carModel.rotation.y = Math.PI; // 180 grados para ir en la misma dirección que el jugador
-      
-      // Posicionar a la distancia configurada sin multiplicar por un factor adicional
-      carModel.position.z = playerZPosition - config.spawnDistance;
-      
-      // Velocidad fija para coches salientes (sin variación)
-      const speed = config.speed;
-      
-      // Añadir el coche a nuestro array
-      this.trafficCars.push({
-        model: carModel,
-        lane: laneIndex,
-        speed: speed,
-        direction: 'outgoing'
-      });
+      const leftTail = new THREE.Mesh(this.lightQuadGeo, this.taillightMat);
+      leftTail.position.set(-bounds.halfWidth * 0.62, 0.35, bounds.minZ - 0.02);
+      const rightTail = new THREE.Mesh(this.lightQuadGeo, this.taillightMat);
+      rightTail.position.set(bounds.halfWidth * 0.62, 0.35, bounds.minZ - 0.02);
+      carModel.add(leftTail, rightTail);
     }
-    
-    // Aplicar una escala aleatoria para variedad visual
-    const scale = 0.9 + Math.random() * 0.2; // Entre 0.9 y 1.1
-    carModel.scale.set(scale, scale, scale);
-    
-    // Añadir el coche a la escena
-    this.scene.add(carModel);
   }
 
-  updateTrafficCars(deltaTime, playerZPosition) {
-    // Factor de escala común para todos los coches
-    const speedScaleFactor = 0.3;
-    
-    // Ahora los coches de tráfico avanzan por sí mismos con la misma velocidad base
-    for (const car of this.trafficCars) {
-      if (car.direction === 'incoming') {
-        // Tráfico en sentido contrario avanza en Z positivo (hacia el jugador)
-        car.model.position.z += car.speed * speedScaleFactor * deltaTime * 60;
-        
-        // Añadir pequeña variación aleatoria en la dirección para naturalidad
-        if (Math.random() < 0.05) { // Solo ocasionalmente
-          car.model.rotation.y = 0 + (Math.random() * 0.04 - 0.02);
-        }
-      } else {
-        // Tráfico en sentido de avance se mueve en Z negativo (igual que el jugador)
-        car.model.position.z -= car.speed * speedScaleFactor * deltaTime * 60;
-        
-        // Añadir pequeña variación aleatoria en la dirección para naturalidad
-        if (Math.random() < 0.05) { // Solo ocasionalmente
-          car.model.rotation.y = Math.PI + (Math.random() * 0.04 - 0.02);
+  spawnTrafficCar(playerZPosition, direction, difficulty = 0, excludeLane = null) {
+    if (Object.keys(this.carModels).length === 0) return;
+
+    const maxCarsPerDirection = 28;
+    const currentCarsInDirection = this.trafficCars.filter(
+      (car) => car.direction === direction,
+    ).length;
+
+    if (currentCarsInDirection >= maxCarsPerDirection) {
+      let farthestCarIndex = -1;
+      let farthestDistance = -Infinity;
+      for (let i = 0; i < this.trafficCars.length; i++) {
+        const car = this.trafficCars[i];
+        if (car.direction !== direction) continue;
+        const dist =
+          direction === 'incoming'
+            ? playerZPosition - car.model.position.z
+            : car.model.position.z - playerZPosition;
+        if (dist > farthestDistance) {
+          farthestDistance = dist;
+          farthestCarIndex = i;
         }
       }
+      if (farthestCarIndex >= 0) {
+        this.scene.remove(this.trafficCars[farthestCarIndex].model);
+        this.trafficCars.splice(farthestCarIndex, 1);
+      }
     }
-    
-    // Mostrar información de depuración ocasionalmente
-    if (Math.random() < 0.01) { // Aproximadamente cada 100 frames
-      const incomingCount = this.trafficCars.filter(car => car.direction === 'incoming').length;
-      const outgoingCount = this.trafficCars.filter(car => car.direction === 'outgoing').length;
-      console.log(`Estado del tráfico: ${incomingCount} coches entrantes, ${outgoingCount} coches salientes`);
+
+    const lanes = direction === 'incoming' ? this.incomingLanes : this.outgoingLanes;
+    const config = direction === 'incoming' ? this.incomingConfig : this.outgoingConfig;
+    const spawnZ = playerZPosition - config.spawnDistance;
+
+    // Garantizar al menos 1 carril libre en una ventana de 30 unidades en Z
+    const occupiedWindowLanes = new Set();
+    const blockedSameDirectionLanes = new Set();
+
+    for (const car of this.trafficCars) {
+      const dz = Math.abs(car.model.position.z - spawnZ);
+      if (dz < 30) {
+        occupiedWindowLanes.add(car.lane);
+      }
+      if (car.direction === direction && dz < 22) {
+        blockedSameDirectionLanes.add(car.lane);
+      }
+    }
+
+    const availableLanes = lanes.filter(
+      (lane) =>
+        lane !== excludeLane &&
+        !blockedSameDirectionLanes.has(lane) &&
+        !(occupiedWindowLanes.size >= 3 && !occupiedWindowLanes.has(lane)),
+    );
+
+    if (availableLanes.length === 0) return;
+
+    const laneIndex = availableLanes[Math.floor(Math.random() * availableLanes.length)];
+    const modelType = this.carTypes[Math.floor(Math.random() * this.carTypes.length)];
+    const originalModel = this.carModels[modelType];
+    const baseBounds = this.carBounds[modelType];
+    if (!originalModel || !baseBounds) return;
+
+    const carModel = originalModel.clone();
+    const scale = 0.94 + Math.random() * 0.14;
+    carModel.scale.set(scale, scale, scale);
+
+    const xPos = this.roadManager.getLanePosition(laneIndex);
+    const roadSurfaceY = 0.2;
+    const groundedY = roadSurfaceY - baseBounds.minY * scale - 0.012;
+    carModel.position.set(xPos, groundedY, spawnZ);
+    carModel.rotation.y = direction === 'incoming' ? 0 : Math.PI;
+
+    const shadow = new THREE.Mesh(this.contactShadowGeo, this.contactShadowMat);
+    shadow.scale.set(baseBounds.halfWidth * 2.3, 1, baseBounds.halfLength * 2.2);
+    shadow.position.set(0, baseBounds.minY + 0.018 / scale, 0);
+    carModel.add(shadow);
+
+    this.attachTrafficLights(carModel, direction, baseBounds);
+
+    const diffMultiplier = 1 + difficulty * 0.42;
+    const baseSpeed =
+      config.minSpeed + Math.random() * (config.maxSpeed - config.minSpeed);
+    const speed = baseSpeed * diffMultiplier;
+
+    this.scene.add(carModel);
+    this.trafficCars.push({
+      model: carModel,
+      lane: laneIndex,
+      speed,
+      direction,
+      nearMissed: false,
+      halfWidth: baseBounds.halfWidth * scale * 0.85,
+      halfLength: baseBounds.halfLength * scale * 0.85,
+    });
+  }
+
+  updateTrafficCars(deltaTime) {
+    for (let i = 0; i < this.trafficCars.length; i++) {
+      const car = this.trafficCars[i];
+      let effectiveSpeed = car.speed;
+
+      for (let j = 0; j < this.trafficCars.length; j++) {
+        if (i === j) continue;
+        const other = this.trafficCars[j];
+        if (other.lane !== car.lane || other.direction !== car.direction) continue;
+
+        const aheadDist =
+          car.direction === 'incoming'
+            ? other.model.position.z - car.model.position.z
+            : car.model.position.z - other.model.position.z;
+
+        if (aheadDist > 0 && aheadDist < 11) {
+          effectiveSpeed = Math.min(effectiveSpeed, other.speed);
+        }
+      }
+
+      if (car.direction === 'incoming') {
+        car.model.position.z += effectiveSpeed * deltaTime;
+      } else {
+        car.model.position.z -= effectiveSpeed * deltaTime;
+      }
     }
   }
 
   cleanupTrafficCars(playerZPosition) {
     let i = this.trafficCars.length;
-    let removedCars = 0;
-
     while (i--) {
       const car = this.trafficCars[i];
-      const config = car.direction === 'incoming' ? this.incomingConfig : this.outgoingConfig;
-      
-      if (car.direction === 'incoming') {
-        // Si el coche en sentido contrario ha sobrepasado al jugador (detrás)
-        if (car.model.position.z > playerZPosition + config.despawnDistance) {
-          this.scene.remove(car.model);
-          this.trafficCars.splice(i, 1);
-          removedCars++;
-        }
-      } else {
-        // Para coches outgoing (misma dirección que el jugador), verificar si:
-        // 1. Han quedado muy por detrás del jugador (Z muy positivo en relación al jugador)
-        // 2. Han avanzado demasiado adelante del jugador (Z muy negativo)
-        
-        // Verificar si está muy atrás
-        if (car.model.position.z > playerZPosition + config.despawnDistance) {
-          this.scene.remove(car.model);
-          this.trafficCars.splice(i, 1);
-          removedCars++;
-        }
-        // Verificar si está muy adelante
-        else if (car.model.position.z < playerZPosition - config.despawnDistance * 2) {
-          this.scene.remove(car.model);
-          this.trafficCars.splice(i, 1);
-          removedCars++;
-        }
+      const config =
+        car.direction === 'incoming' ? this.incomingConfig : this.outgoingConfig;
+
+      const tooFarBehind = car.model.position.z > playerZPosition + config.despawnDistance;
+      const tooFarAhead =
+        car.direction === 'outgoing' &&
+        car.model.position.z < playerZPosition - config.spawnDistance * 1.8;
+
+      if (tooFarBehind || tooFarAhead) {
+        this.scene.remove(car.model);
+        this.trafficCars.splice(i, 1);
       }
     }
-    
-    // Para depuración - solo muestra si realmente eliminamos coches
-    if (removedCars > 0) {
-      console.log(`Eliminados ${removedCars} coches de tráfico`);
+  }
+
+  removeCar(carObj) {
+    const idx = this.trafficCars.indexOf(carObj);
+    if (idx !== -1) {
+      this.scene.remove(carObj.model);
+      this.trafficCars.splice(idx, 1);
     }
   }
 
-  getRandomIncomingSpawnInterval() {
-    // Para todos los coches, usar el cálculo normal basado en densidad
-    const config = this.incomingConfig;
-    const interval = config.maxSpawnInterval - 
-                   ((config.maxSpawnInterval - config.minSpawnInterval) * config.density);
-    
-    // Añadir algo de aleatoriedad al intervalo (reducido para más frecuencia)
-    return interval * (0.5 + Math.random() * 0.3); // ±30% de variación, base reducida
+  getRandomIncomingSpawnInterval(difficulty = 0) {
+    const c = this.incomingConfig;
+    const densityBoost = Math.min(0.92, c.density + difficulty * 0.3);
+    const interval =
+      c.maxSpawnInterval - (c.maxSpawnInterval - c.minSpawnInterval) * densityBoost;
+    return Math.max(0.24, interval * (0.65 + Math.random() * 0.5));
   }
 
-  getRandomOutgoingSpawnInterval() {
-    // Ajustar el intervalo según la densidad de tráfico
-    // Mayor densidad = intervalos más cortos
-    const config = this.outgoingConfig;
-    const interval = config.maxSpawnInterval - 
-                   ((config.maxSpawnInterval - config.minSpawnInterval) * config.density);
-    
-    // Añadir algo de aleatoriedad al intervalo
-    return interval * (0.8 + Math.random() * 0.4); // ±20% de variación
-  }
-
-  // Métodos actualizados para cambiar configuraciones a través de la GUI
-  updateIncomingDensity(value) {
-    this.incomingConfig.density = value;
-    // Actualizar intervalo para que tome efecto inmediatamente
-    this.nextIncomingSpawnInterval = this.getRandomIncomingSpawnInterval();
-  }
-
-  updateOutgoingDensity(value) {
-    this.outgoingConfig.density = value;
-    // Actualizar intervalo para que tome efecto inmediatamente
-    this.nextOutgoingSpawnInterval = this.getRandomOutgoingSpawnInterval();
-  }
-
-  updateIncomingSpeed(value) {
-    this.incomingConfig.speed = value;
-  }
-
-  updateOutgoingSpeed(value) {
-    this.outgoingConfig.speed = value;
-  }
-
-  updateIncomingSpeedVariation(value) {
-    this.incomingConfig.speedVariation = value;
-  }
-
-  updateOutgoingSpeedVariation(value) {
-    this.outgoingConfig.speedVariation = value;
+  getRandomOutgoingSpawnInterval(difficulty = 0) {
+    const c = this.outgoingConfig;
+    const densityBoost = Math.min(0.92, c.density + difficulty * 0.28);
+    const interval =
+      c.maxSpawnInterval - (c.maxSpawnInterval - c.minSpawnInterval) * densityBoost;
+    return Math.max(0.28, interval * (0.75 + Math.random() * 0.5));
   }
 
   getTrafficCars() {
@@ -415,16 +351,13 @@ export default class TrafficManager {
   }
 
   reset() {
-    // Eliminar todos los coches de tráfico
     for (const car of this.trafficCars) {
       this.scene.remove(car.model);
     }
     this.trafficCars = [];
-    
-    // Reiniciar contadores de tiempo
     this.lastIncomingSpawnTime = 0;
     this.lastOutgoingSpawnTime = 0;
-    this.nextIncomingSpawnInterval = this.getRandomIncomingSpawnInterval();
-    this.nextOutgoingSpawnInterval = this.getRandomOutgoingSpawnInterval();
+    this.nextIncomingSpawnInterval = 0.15;
+    this.nextOutgoingSpawnInterval = 0.1;
   }
 }

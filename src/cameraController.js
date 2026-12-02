@@ -4,60 +4,84 @@ export default class CameraController {
   constructor(renderer) {
     this.camera = null;
     this.renderer = renderer;
-    
-    // Propiedades para transición suave
+
+    this.mode = 'menu';
+    this.elapsed = 0;
+
     this.currentPosition = new THREE.Vector3();
     this.targetPosition = new THREE.Vector3();
     this.currentLookAt = new THREE.Vector3();
     this.targetLookAt = new THREE.Vector3();
-    
-    // Nuevo sistema de interpolación basado en velocidad
-    this.speedTransitionFactor = 0; // 0 = config baja velocidad, 1 = config alta velocidad
-    this.speedTransitionTarget = 0;
-    
-    // Configuraciones de cámara
-    this.lowSpeedConfig = {
-      height: 5,
-      distance: 5,
-      fov: 40
-    };
-    
-    this.highSpeedConfig = {
-      height: 2,
-      distance: 8,
-      fov: 20
-    };
-    
-    // Inicializar cámara después de crear las propiedades necesarias
-    this.init();
-    
-    // Configuración inicial
-    this.setupEventListeners();
-  }
 
-  init() {
+    this.speedTransitionFactor = 0;
+    this.currentRoll = 0;
+    this.shakeIntensity = 0;
+
+    // FOV se AMPLÍA a mayor velocidad para dar auténtica sensación de vértigo arcade
+    this.lowSpeedConfig = {
+      height: 2.55,
+      distance: 5.4,
+      fov: 64,
+    };
+
+    this.highSpeedConfig = {
+      height: 1.92,
+      distance: 4.55,
+      fov: 88,
+    };
+
     this.setupCamera();
+    this.onResizeBound = () => this.onWindowResize();
+    window.addEventListener('resize', this.onResizeBound);
   }
 
   setupCamera() {
     this.camera = new THREE.PerspectiveCamera(
-      60, window.innerWidth / window.innerHeight, 0.1, 1000
+      64,
+      window.innerWidth / window.innerHeight,
+      0.1,
+      1200,
     );
-    
-    // Inicializar posiciones actuales y objetivos
-    this.currentPosition.copy(this.camera.position);
-    this.targetPosition.copy(this.camera.position);
-    this.currentLookAt.set(0, 0, -20);
-    this.targetLookAt.set(0, 0, -20);
+
+    this.currentPosition.set(3, 2, -4);
+    this.targetPosition.copy(this.currentPosition);
+    this.currentLookAt.set(0, 0.5, 0);
+    this.targetLookAt.copy(this.currentLookAt);
   }
-  
-  setupEventListeners() {
-    // Escuchar cambios de tamaño de ventana
-    window.addEventListener('resize', this.onWindowResize.bind(this));
+
+  setMode(mode) {
+    this.mode = mode;
   }
-  
-  setGuiManager(guiManager) {
-    this.guiManager = guiManager;
+
+  triggerShake(amount = 0.8) {
+    this.shakeIntensity = Math.min(2.4, Math.max(this.shakeIntensity, amount));
+  }
+
+  snapToTarget(playerController) {
+    if (!playerController || !playerController.carModel) return;
+    const carPos = playerController.carModel.position;
+
+    if (this.mode === 'menu') {
+      this.currentPosition.set(carPos.x + 3.2, carPos.y + 1.55, carPos.z + 4.8);
+      this.currentLookAt.set(carPos.x - 0.5, carPos.y + 0.85, carPos.z - 16);
+      this.camera.fov = 56;
+    } else {
+      this.speedTransitionFactor = 0;
+      this.currentRoll = 0;
+      this.currentPosition.set(
+        carPos.x * 0.9,
+        carPos.y + this.lowSpeedConfig.height,
+        carPos.z + this.lowSpeedConfig.distance,
+      );
+      this.currentLookAt.set(carPos.x * 0.9, carPos.y + 0.65, carPos.z - 14);
+      this.camera.fov = this.lowSpeedConfig.fov;
+    }
+
+    this.targetPosition.copy(this.currentPosition);
+    this.targetLookAt.copy(this.currentLookAt);
+    this.camera.position.copy(this.currentPosition);
+    this.camera.lookAt(this.currentLookAt);
+    this.camera.updateProjectionMatrix();
   }
 
   onWindowResize() {
@@ -65,82 +89,110 @@ export default class CameraController {
     this.camera.updateProjectionMatrix();
   }
 
-  updateCamera(playerController, guiManager) {
+  updateCamera(playerController, deltaTime = 0.016) {
     if (!playerController || !playerController.carModel) return;
-    
-    // Obtener la velocidad del coche
-    const carSpeed = playerController.getVelocity();
-    
-    // Determinar objetivo de transición basado en velocidad
-    // 0 = configuración baja velocidad, 1 = configuración alta velocidad
-    this.speedTransitionTarget = carSpeed > 600 ? 1 : 0;
-    
-    // Aplicar easing al factor de transición (transición suave entre configuraciones)
-    // Velocidad de easing ajustable - más bajo = transición más suave pero más lenta
-    const easingSpeed = 0.03;
-    this.speedTransitionFactor += (this.speedTransitionTarget - this.speedTransitionFactor) * easingSpeed;
-    
-    // Interpolación entre las dos configuraciones de cámara
+
+    this.elapsed += deltaTime;
+    const carPos = playerController.carModel.position;
+
+    if (this.mode === 'menu') {
+      // Vista heroica en diagonal trasera mostrando el coche, las palmeras, el mar y el sol OutRun al fondo
+      const swayX = Math.sin(this.elapsed * 0.5) * 0.7;
+      const swayY = Math.cos(this.elapsed * 0.35) * 0.14;
+
+      this.targetPosition.set(
+        carPos.x + 3.1 + swayX,
+        carPos.y + 1.55 + swayY,
+        carPos.z + 4.8,
+      );
+      this.targetLookAt.set(carPos.x - 0.6, carPos.y + 0.9, carPos.z - 18);
+
+      const t = 1 - Math.exp(-4.5 * deltaTime);
+      this.currentPosition.lerp(this.targetPosition, t);
+      this.currentLookAt.lerp(this.targetLookAt, t);
+      this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, 56, t);
+      this.camera.position.copy(this.currentPosition);
+      this.camera.lookAt(this.currentLookAt);
+      this.camera.updateProjectionMatrix();
+      return;
+    }
+
+    const speedRatio = playerController.getSpeedRatio();
+    const easingSpeed = 1 - Math.exp(-4.0 * deltaTime);
+    this.speedTransitionFactor +=
+      (speedRatio - this.speedTransitionFactor) * easingSpeed;
+
     const height = THREE.MathUtils.lerp(
-      this.lowSpeedConfig.height, 
-      this.highSpeedConfig.height, 
-      this.speedTransitionFactor
+      this.lowSpeedConfig.height,
+      this.highSpeedConfig.height,
+      this.speedTransitionFactor,
     );
-    
     const distance = THREE.MathUtils.lerp(
-      this.lowSpeedConfig.distance, 
-      this.highSpeedConfig.distance, 
-      this.speedTransitionFactor
+      this.lowSpeedConfig.distance,
+      this.highSpeedConfig.distance,
+      this.speedTransitionFactor,
     );
-    
-    const fov = THREE.MathUtils.lerp(
-      this.lowSpeedConfig.fov, 
-      this.highSpeedConfig.fov, 
-      this.speedTransitionFactor
+    const baseFov = THREE.MathUtils.lerp(
+      this.lowSpeedConfig.fov,
+      this.highSpeedConfig.fov,
+      this.speedTransitionFactor,
     );
-    
-    // Coordenadas del coche
-    const carPosition = playerController.carModel.position.clone();
-    
-    // Calcular la nueva posición objetivo de la cámara
-    this.targetPosition.x = carPosition.x;
-    this.targetPosition.y = carPosition.y + height;
-    this.targetPosition.z = carPosition.z + distance;
-    
-    // Calcular punto de mira (siempre 10 unidades adelante del coche)
-    this.targetLookAt.copy(carPosition);
-    this.targetLookAt.z -= 10; // lookAheadDistance fijo en 10
-    
-    // Aplicar transición suave a la posición de la cámara
-    const positionTransitionSpeed = 0.05;
-    this.currentPosition.lerp(this.targetPosition, positionTransitionSpeed);
-    this.currentLookAt.lerp(this.targetLookAt, positionTransitionSpeed);
-    
-    // Actualizar posición y orientación de la cámara
-    this.camera.position.copy(this.currentPosition);
+    const targetFov = baseFov + (playerController.nitroActive ? 10 : 0);
+
+    this.targetPosition.set(carPos.x * 0.88, carPos.y + height, carPos.z + distance);
+    this.targetLookAt.set(carPos.x * 0.92, carPos.y + 0.68, carPos.z - 15);
+
+    const posLerp = 1 - Math.exp(-11 * deltaTime);
+    this.currentPosition.lerp(this.targetPosition, posLerp);
+    this.currentLookAt.lerp(this.targetLookAt, posLerp);
+
+    const finalPos = this.currentPosition.clone();
+
+    // Micro-vibración de alta velocidad + sacudida de impacto
+    const highSpeedBuzz =
+      playerController.nitroActive
+        ? 0.045
+        : speedRatio > 0.78
+          ? (speedRatio - 0.78) * 0.1
+          : 0;
+    const totalJitter = this.shakeIntensity + highSpeedBuzz;
+
+    if (totalJitter > 0.005) {
+      finalPos.x += (Math.random() - 0.5) * totalJitter;
+      finalPos.y += (Math.random() - 0.5) * totalJitter * 0.7;
+    }
+
+    if (this.shakeIntensity > 0.01) {
+      this.shakeIntensity *= Math.exp(-8 * deltaTime);
+    } else {
+      this.shakeIntensity = 0;
+    }
+
+    this.camera.position.copy(finalPos);
     this.camera.lookAt(this.currentLookAt);
-    
-    // Actualizar FOV de la cámara de forma continua para permitir transiciones suaves
-    this.camera.fov = fov;
+
+    // Inclinación dinámica (roll) al cortar de carril
+    const targetRoll = -playerController.getLateralSteerFactor() * 0.045;
+    this.currentRoll = THREE.MathUtils.lerp(
+      this.currentRoll,
+      targetRoll,
+      1 - Math.exp(-10 * deltaTime),
+    );
+    this.camera.rotateZ(this.currentRoll);
+
+    this.camera.fov = THREE.MathUtils.lerp(
+      this.camera.fov,
+      targetFov,
+      1 - Math.exp(-7 * deltaTime),
+    );
     this.camera.updateProjectionMatrix();
-  }
-  
-  calculateTargetPosition(carPosition, cameraControls) {
-    // Este método ya no es necesario, la lógica se ha movido directamente a updateCamera
-    // Mantenemos el método para compatibilidad, pero está vacío
-  }
-  
-  applySmoothTransition(transitionSpeed) {
-    // Interpolar suavemente entre posición actual y objetivo
-    this.currentPosition.lerp(this.targetPosition, transitionSpeed);
-    this.currentLookAt.lerp(this.targetLookAt, transitionSpeed);
-    
-    // Actualizar posición y orientación de la cámara
-    this.camera.position.copy(this.currentPosition);
-    this.camera.lookAt(this.currentLookAt);
   }
 
   getCamera() {
     return this.camera;
+  }
+
+  destroy() {
+    window.removeEventListener('resize', this.onResizeBound);
   }
 }
